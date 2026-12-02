@@ -5,6 +5,7 @@ from django.db import models
 class User(AbstractUser):
     class Role(models.TextChoices):
         ADMIN = "ADMIN", "Admin"
+        TECHNICIAN = "TECHNICIAN", "Technician"
         USER = "USER", "User"
     
     email = models.EmailField(unique=True)
