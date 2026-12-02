@@ -124,8 +124,8 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "SME Hardware Asset Management & Deployment API",
-    "DESCRIPTION": "RESTful API for auditable hardware lifecycle tracking and authorised Windows endpoint telemetry.",
+    "TITLE": "Hardware Asset Management & Deployment API",
+    "DESCRIPTION": "RESTful API for hardware tracking and telemetry.",
     "VERSION": "1.0.0",
 }
 
