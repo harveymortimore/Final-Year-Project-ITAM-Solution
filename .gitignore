@@ -1,0 +1,15 @@
+# Python / Django
+.venv/
+__pycache__/
+*.pyc
+*.sqlite3
+.env
+
+# Go / Agent
+agent/*.exe
+agent/config.json
+
+# OS / IDE
+.vscode/
+.DS_Store
+Thumbs.db
