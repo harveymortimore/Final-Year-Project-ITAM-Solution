@@ -97,7 +97,7 @@ class Asset(models.Model):
                 name="chk_no_custodian_when_stock_or_decommissioned",
             ),
             
-            # ISO/IEC 27001 Control 7.14: Decommissioning requires a disposal/wipe reference
+            # Decommissioning requires a disposal/wipe reference
             models.CheckConstraint(
                 condition=~Q(lifecycle_status="DECOMMISSIONED")
                 | ~Q(disposal_reference=""),
