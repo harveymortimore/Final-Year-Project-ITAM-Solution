@@ -1,6 +1,7 @@
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Q
 from django.views.generic import ListView, TemplateView
+from .forms import AssetFilterForm
 
 from inventory.models import Asset
 
@@ -19,19 +20,28 @@ class AssetListView(LoginRequiredMixin, ListView):
             "current_site", "current_custodian"
         ).order_by("asset_tag")
 
-        self.search = self.request.GET.get("q", "").strip()
-        if self.search:
+        self.filter_form = AssetFilterForm(self.request.GET)
+        self.filter_form.is_valid()
+        filters = self.filter_form.cleaned_data
+
+        if search := filters.get("q"):
             assets = assets.filter(
-                Q(asset_tag__icontains=self.search)
-                | Q(serial_number__icontains=self.search)
-                | Q(hostname__icontains=self.search)
-                | Q(manufacturer__icontains=self.search)
-                | Q(model__icontains=self.search)
-                | Q(current_custodian__full_name__icontains=self.search)
+                Q(asset_tag__icontains=search)
+                | Q(serial_number__icontains=search)
+                | Q(hostname__icontains=search)
+                | Q(manufacturer__icontains=search)
+                | Q(model__icontains=search)
+                | Q(current_custodian__full_name__icontains=search)
             )
+        if status := filters.get("status"):
+            assets = assets.filter(lifecycle_status=status)
+        if category := filters.get("category"):
+            assets = assets.filter(category=category)
+        if site := filters.get("site"):
+            assets = assets.filter(current_site=site)
         return assets
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        context["search"] = self.search
+        context["filter_form"] = self.filter_form
         return context

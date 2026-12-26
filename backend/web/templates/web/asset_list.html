@@ -6,10 +6,9 @@
 <h1>Assets</h1>
 
 <form method="get">
-  <label for="q">Search</label>
-  <input type="search" id="q" name="q" value="{{ search }}">
-  <button type="submit">Search</button>
-  {% if search %}<a href="{% url 'web:asset-list' %}">Clear</a>{% endif %}
+  {{ filter_form.as_p }}
+  <button type="submit">Apply</button>
+  <a href="{% url 'web:asset-list' %}">Clear</a>
 </form>
 
 <p>{{ paginator.count }} asset{{ paginator.count|pluralize }} found</p>
@@ -42,7 +41,7 @@
   </tbody>
 </table>
 {% else %}
-<p>No assets match your search.</p>
+<p>No assets match your search and filters.</p>
 {% endif %}
 
 {% if is_paginated %}
