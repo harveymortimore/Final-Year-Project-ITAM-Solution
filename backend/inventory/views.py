@@ -1,10 +1,12 @@
 from datetime import date, timedelta
+from django.contrib.admin import site
 from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.exceptions import ValidationError
 from audit.models import AuditLog
 from .serializers import (
     AssetDetailSerializer,
@@ -17,7 +19,15 @@ from .services.lifecycle import transition_asset
 from accounts.permissions import IsAdminOrReadOnly, IsAdminOrTechnicianOrReadOnly
 from .models import Asset, Custodian, LifecycleEvent, Site
 
-
+def get_site(params):
+    site_id = params.get("site")
+    if not site_id:
+        return None
+    try:
+        return Site.objects.get(pk=site_id)
+    except (ValueError, Site.DoesNotExist):
+        raise ValidationError({"site": "Enter a valid site ID."})
+    
 class SiteViewSet(viewsets.ModelViewSet):
     queryset = Site.objects.all()
     serializer_class = SiteSerializer
@@ -41,11 +51,11 @@ class CustodianViewSet(viewsets.ModelViewSet):
     def get_queryset(self):
         qs = super().get_queryset()
         status = self.request.query_params.get("employment_status")
-        site_id = self.request.query_params.get("site")
+        site = get_site(self.request.query_params)
         if status:
             qs = qs.filter(employment_status=status)
-        if site_id:
-            qs = qs.filter(site_id=site_id)
+        if site:
+            qs = qs.filter(site=site)
         return qs
 
 @extend_schema_view(
@@ -81,8 +91,8 @@ class AssetViewSet(viewsets.ModelViewSet):
             qs = qs.filter(lifecycle_status=status)
         if category := params.get("category"):
             qs = qs.filter(category=category)
-        if site_id := params.get("site"):
-            qs = qs.filter(current_site_id=site_id)
+        if site := get_site(params):
+            qs = qs.filter(current_site=site)
         if params.get("stale_patch") == "true":
             cutoff = date.today() - timedelta(days=14)
             qs = qs.filter(
