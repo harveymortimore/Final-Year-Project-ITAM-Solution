@@ -45,6 +45,8 @@ INSTALLED_APPS = [
     'drf_spectacular',
     'accounts',
     'inventory',
+    'audit',
+    'web',
 ]
 
 MIDDLEWARE = [
@@ -171,3 +173,7 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(hours=8),
     "ROTATE_REFRESH_TOKENS": True,
 }
+
+LOGIN_URL = "web:login"
+LOGIN_REDIRECT_URL = "web:home"
+LOGOUT_REDIRECT_URL = "web:login"

@@ -1,0 +1,59 @@
+{% extends "web/base.html" %}
+
+{% block title %}Assets{% endblock %}
+
+{% block content %}
+<h1>Assets</h1>
+
+<form method="get">
+  <label for="q">Search</label>
+  <input type="search" id="q" name="q" value="{{ search }}">
+  <button type="submit">Search</button>
+  {% if search %}<a href="{% url 'web:asset-list' %}">Clear</a>{% endif %}
+</form>
+
+<p>{{ paginator.count }} asset{{ paginator.count|pluralize }} found</p>
+
+{% if assets %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Asset tag</th>
+      <th scope="col">Category</th>
+      <th scope="col">Device</th>
+      <th scope="col">Serial number</th>
+      <th scope="col">Status</th>
+      <th scope="col">Site</th>
+      <th scope="col">Assigned to</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for asset in assets %}
+    <tr>
+      <td>{{ asset.asset_tag }}</td>
+      <td>{{ asset.get_category_display }}</td>
+      <td>{{ asset.manufacturer }} {{ asset.model }}</td>
+      <td>{{ asset.serial_number }}</td>
+      <td>{{ asset.get_lifecycle_status_display }}</td>
+      <td>{{ asset.current_site.name }}</td>
+      <td>{{ asset.current_custodian.full_name|default:"Unassigned" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No assets match your search.</p>
+{% endif %}
+
+{% if is_paginated %}
+<nav aria-label="Pages">
+  {% if page_obj.has_previous %}
+  <a href="{% querystring page=page_obj.previous_page_number %}">Previous</a>
+  {% endif %}
+  <span>Page {{ page_obj.number }} of {{ paginator.num_pages }}</span>
+  {% if page_obj.has_next %}
+  <a href="{% querystring page=page_obj.next_page_number %}">Next</a>
+  {% endif %}
+</nav>
+{% endif %}
+{% endblock %}
