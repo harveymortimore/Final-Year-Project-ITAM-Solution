@@ -102,3 +102,25 @@ class AssetDetailSerializer(AssetSerializer):
 
     class Meta(AssetSerializer.Meta):
         fields = AssetSerializer.Meta.fields + ("lifecycle_events",)
+
+class AssetTransitionSerializer(serializers.Serializer):
+    TRANSITION_CHOICES = [
+        LifecycleEvent.EventType.ALLOCATE,
+        LifecycleEvent.EventType.TRANSFER,
+        LifecycleEvent.EventType.CHECK_IN,
+        LifecycleEvent.EventType.REPAIR_OUT,
+        LifecycleEvent.EventType.REPAIR_RETURN,
+        LifecycleEvent.EventType.DECOMMISSION,
+    ]
+
+    event_type = serializers.ChoiceField(choices=TRANSITION_CHOICES)
+    to_custodian = serializers.PrimaryKeyRelatedField(
+        queryset=Custodian.objects.all(), required=False, allow_null=True
+    )
+    to_site = serializers.PrimaryKeyRelatedField(
+        queryset=Site.objects.all(), required=False, allow_null=True
+    )
+    disposal_reference = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    notes = serializers.CharField(required=False, allow_blank=True, default="")
