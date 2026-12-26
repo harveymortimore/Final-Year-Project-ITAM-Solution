@@ -1,0 +1,26 @@
+body {
+  max-width: 75rem;
+  margin: 0 auto;
+  padding: 1rem;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #ccc;
+  padding-bottom: 1rem;
+}
+
+label { display: inline-block; min-width: 6rem; }
+input, select, button { font: inherit; padding: 0.3rem; }
+.errorlist { color: #a61b1b; }
+
+table { width: 100%; border-collapse: collapse; }
+th, td {
+  padding: 0.5rem;
+  text-align: left;
+  border-bottom: 1px solid #ccc;
+}
