@@ -1,0 +1,59 @@
+{% extends "web/base.html" %}
+
+{% block title %}{{ asset.asset_tag }}{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'web:asset-list' %}">Back to assets</a></p>
+<h1>{{ asset.asset_tag }}</h1>
+
+<table>
+  <tr><th scope="row">Status</th><td>{{ asset.get_lifecycle_status_display }}</td></tr>
+  <tr><th scope="row">Category</th><td>{{ asset.get_category_display }}</td></tr>
+  <tr><th scope="row">Manufacturer</th><td>{{ asset.manufacturer|default:"Not recorded" }}</td></tr>
+  <tr><th scope="row">Model</th><td>{{ asset.model|default:"Not recorded" }}</td></tr>
+  <tr><th scope="row">Serial number</th><td>{{ asset.serial_number }}</td></tr>
+  <tr><th scope="row">Hostname</th><td>{{ asset.hostname|default:"Not recorded" }}</td></tr>
+  <tr><th scope="row">Site</th><td>{{ asset.current_site.name }}</td></tr>
+  <tr><th scope="row">Assigned to</th><td>{{ asset.current_custodian.full_name|default:"Unassigned" }}</td></tr>
+  <tr><th scope="row">Operating system</th><td>{{ asset.os_name|default:"Not recorded" }}</td></tr>
+  <tr><th scope="row">Last patched</th><td>{{ asset.last_patch_date|date:"j M Y"|default:"Not recorded" }}</td></tr>
+  {% if asset.disposal_reference %}
+  <tr><th scope="row">Disposal reference</th><td>{{ asset.disposal_reference }}</td></tr>
+  {% endif %}
+  <tr><th scope="row">Notes</th><td>{{ asset.notes|default:"None" }}</td></tr>
+</table>
+
+<h2>Lifecycle history</h2>
+{% if events %}
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Date</th>
+      <th scope="col">Event</th>
+      <th scope="col">Status after</th>
+      <th scope="col">From</th>
+      <th scope="col">To</th>
+      <th scope="col">Site</th>
+      <th scope="col">Recorded by</th>
+      <th scope="col">Notes</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for event in events %}
+    <tr>
+      <td>{{ event.created_at|date:"j M Y, H:i" }}</td>
+      <td>{{ event.get_event_type_display }}</td>
+      <td>{{ event.to_status_label }}</td>
+      <td>{{ event.from_custodian.full_name|default:"-" }}</td>
+      <td>{{ event.to_custodian.full_name|default:"-" }}</td>
+      <td>{{ event.to_site.name|default:"-" }}</td>
+      <td>{{ event.performed_by.username|default:"-" }}</td>
+      <td>{{ event.notes|default:"-" }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No history recorded.</p>
+{% endif %}
+{% endblock %}

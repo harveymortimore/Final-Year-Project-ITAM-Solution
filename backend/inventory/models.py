@@ -167,5 +167,9 @@ class LifecycleEvent(models.Model):
     class Meta:
         ordering = ["-created_at"]
 
+    @property
+    def to_status_label(self):
+        return Asset.LifecycleStatus(self.to_status).label
+
     def __str__(self):
         return f"{self.asset.asset_tag}: {self.event_type} -> {self.to_status}"
