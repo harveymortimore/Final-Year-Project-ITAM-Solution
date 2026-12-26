@@ -29,7 +29,7 @@
   <tbody>
     {% for asset in assets %}
     <tr>
-      <td>{{ asset.asset_tag }}</td>
+      <td><a href="{% url 'web:asset-detail' asset.pk %}">{{ asset.asset_tag }}</a></td>
       <td>{{ asset.get_category_display }}</td>
       <td>{{ asset.manufacturer }} {{ asset.model }}</td>
       <td>{{ asset.serial_number }}</td>
