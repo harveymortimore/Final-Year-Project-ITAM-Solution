@@ -2,15 +2,20 @@ from datetime import date, timedelta
 from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import filters, viewsets
-from accounts.permissions import IsAdminOrReadOnly, IsAdminOrTechnicianOrReadOnly
-from .models import Asset, Custodian, LifecycleEvent, Site
+from rest_framework import filters, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from audit.models import AuditLog
 from .serializers import (
     AssetDetailSerializer,
     AssetSerializer,
+    AssetTransitionSerializer,
     CustodianSerializer,
     SiteSerializer,
 )
+from .services.lifecycle import transition_asset
+from accounts.permissions import IsAdminOrReadOnly, IsAdminOrTechnicianOrReadOnly
+from .models import Asset, Custodian, LifecycleEvent, Site
 
 
 class SiteViewSet(viewsets.ModelViewSet):
@@ -64,6 +69,8 @@ class AssetViewSet(viewsets.ModelViewSet):
     def get_serializer_class(self):
         if self.action == "retrieve":
             return AssetDetailSerializer
+        if self.action == "transition":
+            return AssetTransitionSerializer
         return AssetSerializer
 
     def get_queryset(self):
@@ -95,4 +102,35 @@ class AssetViewSet(viewsets.ModelViewSet):
             to_site=asset.current_site,
             performed_by=self.request.user,
             notes="Registered via web portal",
+        )
+        AuditLog.objects.create(
+            actor_user=self.request.user,
+            action="ASSET_REGISTER",
+            entity_type="ASSET",
+            entity_id=str(asset.pk),
+            metadata={"asset_tag": asset.asset_tag, "serial_number": asset.serial_number},
+            ip_address=self.request.META.get("REMOTE_ADDR"),
+        )
+
+    @extend_schema(request=AssetTransitionSerializer, responses={200: AssetDetailSerializer})
+    @action(detail=True, methods=["post"], url_path="transition")
+    def transition(self, request, pk=None):
+        asset_obj = self.get_object()
+        serializer = AssetTransitionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        updated_asset = transition_asset(
+            asset_id=asset_obj.pk,
+            event_type=data["event_type"],
+            actor_user=request.user,
+            to_custodian=data.get("to_custodian"),
+            to_site=data.get("to_site"),
+            disposal_reference=data.get("disposal_reference", ""),
+            notes=data.get("notes", ""),
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+        return Response(
+            AssetDetailSerializer(updated_asset).data,
+            status=status.HTTP_200_OK,
         )
