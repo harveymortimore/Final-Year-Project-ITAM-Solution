@@ -30,3 +30,25 @@ class SiteFilterTests(APITestCase):
                 response = self.client.get(url, {"site": "abc"})
                 self.assertEqual(response.status_code, 400)
                 self.assertIn("site", response.data)
+
+class ReinstateApiTests(APITestCase):
+    def test_technician_cannot_reinstate_through_the_api(self):
+        User = get_user_model()
+        technician = User.objects.create_user(
+            username="tech", email="tech@example.com", password="test-pass-123",
+            role=User.Role.TECHNICIAN,
+        )
+        site = Site.objects.create(site_code="HQ", name="Head Office", city="Portsmouth")
+        asset = Asset.objects.create(
+            asset_tag="A1", serial_number="S1", category="LAPTOP", current_site=site,
+            lifecycle_status=Asset.LifecycleStatus.DECOMMISSIONED,
+            disposal_reference="CERT-1",
+        )
+        self.client.force_authenticate(technician)
+        response = self.client.post(
+            f"/api/v1/assets/{asset.pk}/transition/",
+            {"event_type": "REINSTATE", "notes": "Wrong laptop"},
+        )
+        self.assertEqual(response.status_code, 403)
+        asset.refresh_from_db()
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DECOMMISSIONED)

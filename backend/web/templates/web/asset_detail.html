@@ -10,6 +10,10 @@
 <p><a href="{% url 'web:asset-handover' asset.pk %}">Hand over this device</a></p>
 {% endif %}
 
+{% for action, label in actions %}
+<p><a href="{% url 'web:asset-action' asset.pk action %}">{{ label }}</a></p>
+{% endfor %}
+
 <table>
   <tr><th scope="row">Status</th><td>{{ asset.get_lifecycle_status_display }}</td></tr>
   <tr><th scope="row">Category</th><td>{{ asset.get_category_display }}</td></tr>

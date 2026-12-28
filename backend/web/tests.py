@@ -86,3 +86,87 @@ class AssetHandoverTests(TestCase):
         self.assertContains(response, "Select a valid choice")
         self.asset.refresh_from_db()
         self.assertIsNone(self.asset.current_custodian)
+
+class AssetActionTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.technician = User.objects.create_user(
+            username="tech", email="tech@example.com", password="test-pass-123",
+            role=User.Role.TECHNICIAN,
+        )
+        self.standard_user = User.objects.create_user(
+            username="user", email="user@example.com", password="test-pass-123"
+        )
+        self.site = Site.objects.create(site_code="HQ", name="Head Office", city="Portsmouth")
+        self.alex = Custodian.objects.create(
+            staff_code="E1", full_name="Alex Smith", work_email="alex@example.com", site=self.site
+        )
+        self.client.force_login(self.technician)
+
+    def create_asset(self, status, custodian=None):
+        return Asset.objects.create(
+            asset_tag="A1", serial_number="S1", category="LAPTOP", current_site=self.site,
+            lifecycle_status=status, current_custodian=custodian,
+        )
+
+    def post(self, asset, action, data=None):
+        response = self.client.post(
+            reverse("web:asset-action", args=[asset.pk, action]), data or {}
+        )
+        asset.refresh_from_db()
+        return response
+
+    def test_check_in_returns_device_to_stock(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        self.post(asset, "check-in")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+        self.assertIsNone(asset.current_custodian)
+
+    def test_device_can_go_to_repair_and_back(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        self.post(asset, "send-to-repair")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_REPAIR)
+        self.post(asset, "return-from-repair")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+
+    def test_decommission_needs_a_disposal_reference(self):
+        asset = self.create_asset(Asset.LifecycleStatus.IN_STOCK)
+        self.post(asset, "decommission", {"disposal_reference": " "})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+        self.post(asset, "decommission", {"disposal_reference": "CERT-1"})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DECOMMISSIONED)
+
+    def test_deployed_device_cannot_be_decommissioned(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        response = self.post(asset, "decommission", {"disposal_reference": "CERT-1"})
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
+
+    def test_lost_device_needs_a_reason_and_can_be_found(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        self.post(asset, "report-lost")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
+        self.post(asset, "report-lost", {"notes": "Left on a train"})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.LOST)
+        self.assertEqual(asset.lifecycle_events.get().from_custodian, self.alex)
+        self.post(asset, "mark-found")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+
+    def test_only_an_admin_can_reinstate(self):
+        asset = self.create_asset(Asset.LifecycleStatus.IN_STOCK)
+        self.post(asset, "decommission", {"disposal_reference": "CERT-1"})
+        response = self.post(asset, "reinstate", {"notes": "Wrong laptop"})
+        self.assertEqual(response.status_code, 404)
+
+        self.technician.role = get_user_model().Role.ADMIN
+        self.technician.save()
+        self.post(asset, "reinstate", {"notes": "Wrong laptop"})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+        self.assertEqual(asset.disposal_reference, "")
+
+    def test_standard_user_is_refused(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        self.client.force_login(self.standard_user)
+        response = self.post(asset, "check-in")
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
