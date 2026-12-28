@@ -8,9 +8,9 @@ from django.http import Http404
 from rest_framework.exceptions import ValidationError
 
 from inventory.models import Asset, LifecycleEvent
-from inventory.services.lifecycle import transition_asset, ALLOWED_TRANSITIONS
+from inventory.services.lifecycle import transition_asset, NOTES_REQUIRED_EVENTS, can_record_event
 
-from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm
+from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm, ReasonForm
 
 
 HANDOVER_EVENTS = {
@@ -23,6 +23,9 @@ ASSET_ACTIONS = {
     "send-to-repair": LifecycleEvent.EventType.REPAIR_OUT,
     "return-from-repair": LifecycleEvent.EventType.REPAIR_RETURN,
     "decommission": LifecycleEvent.EventType.DECOMMISSION,
+    "report-lost": LifecycleEvent.EventType.REPORT_LOST,
+    "mark-found": LifecycleEvent.EventType.MARK_FOUND,
+    "reinstate": LifecycleEvent.EventType.REINSTATE,
 }
 
 
@@ -85,7 +88,7 @@ class AssetDetailView(LoginRequiredMixin, DetailView):
             context["actions"] = [
                 (action, event_type.label)
                 for action, event_type in ASSET_ACTIONS.items()
-                if (self.object.lifecycle_status, event_type) in ALLOWED_TRANSITIONS
+                if can_record_event(self.object, event_type, self.request.user)
             ]
 
         return context
@@ -106,7 +109,7 @@ class AssetTransitionView(LoginRequiredMixin, UserPassesTestMixin, FormView):
     @cached_property
     def event_type(self):
         event_type = self.get_event_type()
-        if (self.asset.lifecycle_status, event_type) not in ALLOWED_TRANSITIONS:
+        if not can_record_event(self.asset, event_type, self.request.user):
             raise Http404
         return event_type
 
@@ -149,4 +152,8 @@ class AssetActionView(AssetTransitionView):
     def get_form_class(self):
         if self.event_type == LifecycleEvent.EventType.DECOMMISSION:
             return DecommissionForm
+
+        if self.event_type in NOTES_REQUIRED_EVENTS:
+            return ReasonForm
+        
         return AssetActionForm

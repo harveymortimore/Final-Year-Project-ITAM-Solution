@@ -46,3 +46,8 @@ class AssetActionForm(forms.Form):
 class DecommissionForm(forms.Form):
     disposal_reference = forms.CharField(label="Disposal reference", max_length=100)
     notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)
+
+class ReasonForm(forms.Form):
+    notes = forms.CharField(
+        label="What happened?", widget=forms.Textarea(attrs={"rows": 3})
+    )

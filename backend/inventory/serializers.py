@@ -111,6 +111,9 @@ class AssetTransitionSerializer(serializers.Serializer):
         LifecycleEvent.EventType.REPAIR_OUT,
         LifecycleEvent.EventType.REPAIR_RETURN,
         LifecycleEvent.EventType.DECOMMISSION,
+        LifecycleEvent.EventType.REPORT_LOST,
+        LifecycleEvent.EventType.MARK_FOUND,
+        LifecycleEvent.EventType.REINSTATE,
     ]
 
     event_type = serializers.ChoiceField(choices=TRANSITION_CHOICES)

@@ -16,6 +16,10 @@ class User(AbstractUser):
     )
 
     @property
+    def is_admin(self):
+        return self.is_superuser or self.role == self.Role.ADMIN
+
+    @property
     def can_manage_assets(self):
         return self.is_superuser or self.role in (self.Role.ADMIN, self.Role.TECHNICIAN)
 

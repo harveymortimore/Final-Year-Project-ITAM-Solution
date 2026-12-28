@@ -7,7 +7,7 @@
 <h1>{{ event_type.label }}: {{ asset.asset_tag }}</h1>
 <p>Current status: {{ asset.get_lifecycle_status_display }}, assigned to {{ asset.current_custodian.full_name|default:"nobody" }}, {{ asset.current_site.name }}</p>
 {% if event_type == "DECOMMISSION" %}
-<p><strong>This is permanent. A decommissioned asset can't be put back into use.</strong></p>
+<p><strong>Only an admin can reverse this.</strong></p>
 {% endif %}
 
 <form method="post">

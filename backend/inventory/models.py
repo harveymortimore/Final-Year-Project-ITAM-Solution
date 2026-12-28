@@ -55,6 +55,7 @@ class Asset(models.Model):
         DEPLOYED = "DEPLOYED", "Deployed"
         IN_REPAIR = "IN_REPAIR", "In Repair"
         DECOMMISSIONED = "DECOMMISSIONED", "Decommissioned"
+        LOST = "LOST", "Lost"
 
     asset_tag = models.CharField(max_length=40, unique=True)
     serial_number = models.CharField(max_length=100, unique=True)
@@ -119,6 +120,9 @@ class LifecycleEvent(models.Model):
         REPAIR_RETURN = "REPAIR_RETURN", "Return from Repair"
         DECOMMISSION = "DECOMMISSION", "Decommission"
         AGENT_AUTO_ENROLLED = "AGENT_AUTO_ENROLLED", "Agent Auto-Enrolled"
+        REPORT_LOST = "REPORT_LOST", "Report Lost"
+        MARK_FOUND = "MARK_FOUND", "Mark Found"
+        REINSTATE = "REINSTATE", "Reinstate"
 
     asset = models.ForeignKey(
         Asset, on_delete=models.CASCADE, related_name="lifecycle_events"

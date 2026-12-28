@@ -142,6 +142,28 @@ class AssetActionTests(TestCase):
         self.assertEqual(response.status_code, 404)
         self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
 
+    def test_lost_device_needs_a_reason_and_can_be_found(self):
+        asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
+        self.post(asset, "report-lost")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
+        self.post(asset, "report-lost", {"notes": "Left on a train"})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.LOST)
+        self.assertEqual(asset.lifecycle_events.get().from_custodian, self.alex)
+        self.post(asset, "mark-found")
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+
+    def test_only_an_admin_can_reinstate(self):
+        asset = self.create_asset(Asset.LifecycleStatus.IN_STOCK)
+        self.post(asset, "decommission", {"disposal_reference": "CERT-1"})
+        response = self.post(asset, "reinstate", {"notes": "Wrong laptop"})
+        self.assertEqual(response.status_code, 404)
+
+        self.technician.role = get_user_model().Role.ADMIN
+        self.technician.save()
+        self.post(asset, "reinstate", {"notes": "Wrong laptop"})
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+        self.assertEqual(asset.disposal_reference, "")
+
     def test_standard_user_is_refused(self):
         asset = self.create_asset(Asset.LifecycleStatus.DEPLOYED, self.alex)
         self.client.force_login(self.standard_user)

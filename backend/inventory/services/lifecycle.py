@@ -1,7 +1,8 @@
 from django.db import transaction
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from audit.models import AuditLog
 from inventory.models import Asset, Custodian, LifecycleEvent
+
 
 ALLOWED_TRANSITIONS = {
     (Asset.LifecycleStatus.IN_STOCK, LifecycleEvent.EventType.ALLOCATE): Asset.LifecycleStatus.DEPLOYED,
@@ -12,8 +13,25 @@ ALLOWED_TRANSITIONS = {
     (Asset.LifecycleStatus.DEPLOYED, LifecycleEvent.EventType.REPAIR_OUT): Asset.LifecycleStatus.IN_REPAIR,
     (Asset.LifecycleStatus.IN_REPAIR, LifecycleEvent.EventType.REPAIR_RETURN): Asset.LifecycleStatus.IN_STOCK,
     (Asset.LifecycleStatus.IN_REPAIR, LifecycleEvent.EventType.DECOMMISSION): Asset.LifecycleStatus.DECOMMISSIONED,
+    (Asset.LifecycleStatus.IN_STOCK, LifecycleEvent.EventType.REPORT_LOST): Asset.LifecycleStatus.LOST,
+    (Asset.LifecycleStatus.DEPLOYED, LifecycleEvent.EventType.REPORT_LOST): Asset.LifecycleStatus.LOST,
+    (Asset.LifecycleStatus.IN_REPAIR, LifecycleEvent.EventType.REPORT_LOST): Asset.LifecycleStatus.LOST,
+    (Asset.LifecycleStatus.LOST, LifecycleEvent.EventType.MARK_FOUND): Asset.LifecycleStatus.IN_STOCK,
+    (Asset.LifecycleStatus.LOST, LifecycleEvent.EventType.DECOMMISSION): Asset.LifecycleStatus.DECOMMISSIONED,
+    (Asset.LifecycleStatus.DECOMMISSIONED, LifecycleEvent.EventType.REINSTATE): Asset.LifecycleStatus.IN_STOCK,
 }
 
+ADMIN_ONLY_EVENTS = {LifecycleEvent.EventType.REINSTATE}
+NOTES_REQUIRED_EVENTS = {
+    LifecycleEvent.EventType.REPORT_LOST,
+    LifecycleEvent.EventType.REINSTATE,
+}
+
+
+def can_record_event(asset, event_type, user):
+    if event_type in ADMIN_ONLY_EVENTS and not user.is_admin:
+        return False
+    return (asset.lifecycle_status, event_type) in ALLOWED_TRANSITIONS
 
 @transaction.atomic
 def transition_asset(
@@ -27,6 +45,11 @@ def transition_asset(
     notes: str = "",
     ip_address: str | None = None,
 ):
+    if event_type in ADMIN_ONLY_EVENTS and not actor_user.is_admin:
+        raise PermissionDenied("Only an admin can do this.")
+    if event_type in NOTES_REQUIRED_EVENTS and not notes.strip():
+        raise ValidationError({"notes": "Please explain what happened."})
+    
     # Lock row in PostgreSQL to prevent concurrent handover race conditions
     asset = Asset.objects.select_for_update().get(pk=asset_id)
 
@@ -54,6 +77,7 @@ def transition_asset(
 
     # Decommissioning requires a wipe/disposal certificate ref
     clean_disposal_ref = disposal_reference.strip()
+    
     if target_status == Asset.LifecycleStatus.DECOMMISSIONED and not clean_disposal_ref:
         raise ValidationError(
             {"disposal_reference": "A disposal/wipe reference is required to decommission hardware."}
@@ -65,10 +89,16 @@ def transition_asset(
 
     asset.lifecycle_status = target_status
     asset.current_custodian = to_custodian
+
     if to_site is not None:
         asset.current_site = to_site
+
     if clean_disposal_ref:
         asset.disposal_reference = clean_disposal_ref
+
+    if event_type == LifecycleEvent.EventType.REINSTATE:
+        asset.disposal_reference = ""
+
     asset.save()
 
     LifecycleEvent.objects.create(
