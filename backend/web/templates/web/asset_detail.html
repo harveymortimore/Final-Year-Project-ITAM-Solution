@@ -6,6 +6,10 @@
 <p><a href="{% url 'web:asset-list' %}">Back to assets</a></p>
 <h1>{{ asset.asset_tag }}</h1>
 
+{% if can_hand_over %}
+<p><a href="{% url 'web:asset-handover' asset.pk %}">Hand over this device</a></p>
+{% endif %}
+
 <table>
   <tr><th scope="row">Status</th><td>{{ asset.get_lifecycle_status_display }}</td></tr>
   <tr><th scope="row">Category</th><td>{{ asset.get_category_display }}</td></tr>

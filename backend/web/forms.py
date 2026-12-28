@@ -1,6 +1,6 @@
 from django import forms
 
-from inventory.models import Asset, Site
+from inventory.models import Asset, Site, Custodian
 
 
 class AssetFilterForm(forms.Form):
@@ -18,3 +18,18 @@ class AssetFilterForm(forms.Form):
         empty_label="All sites",
         required=False,
     )
+
+class HandoverForm(forms.Form):
+    to_custodian = forms.ModelChoiceField(
+        label="Hand over to",
+        queryset=Custodian.objects.filter(
+            employment_status=Custodian.EmploymentStatus.ACTIVE
+        ),
+    )
+    to_site = forms.ModelChoiceField(
+        label="New site",
+        queryset=Site.objects.filter(is_active=True),
+        empty_label="Keep current site",
+        required=False,
+    )
+    notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)

@@ -15,5 +15,9 @@ class User(AbstractUser):
         default=Role.USER,
     )
 
+    @property
+    def can_manage_assets(self):
+        return self.is_superuser or self.role in (self.Role.ADMIN, self.Role.TECHNICIAN)
+
     def __str__(self):
         return f"{self.username} ({self.role})"

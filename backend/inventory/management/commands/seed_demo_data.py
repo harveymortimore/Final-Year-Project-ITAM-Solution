@@ -34,7 +34,7 @@ class Command(BaseCommand):
         standard_user.set_password("DemoPass123!")
         standard_user.save()
 
-        # Test Sites (HQ, Retail Store, Distribution Hub)
+        # Test Sites
         hq, _ = Site.objects.update_or_create(
             site_code="PORTS-HQ",
             defaults={"name": "Portsmouth Head Office", "city": "Portsmouth"},
@@ -48,7 +48,7 @@ class Command(BaseCommand):
             defaults={"name": "Southampton Stock Hub", "city": "Southampton"},
         )
 
-        # 3. Custodians (including 1 LEAVER to test ISO 27001 Control 5.11 alerts later)
+        # 3. Custodians 
         sarah, _ = Custodian.objects.update_or_create(
             staff_code="EMP-101",
             defaults={

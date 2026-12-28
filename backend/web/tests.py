@@ -41,3 +41,48 @@ class AssetDetailTests(TestCase):
         self.client.force_login(self.user)
         response = self.client.get(reverse("web:asset-detail", args=[99999]))
         self.assertEqual(response.status_code, 404)
+
+class AssetHandoverTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.technician = User.objects.create_user(
+            username="tech", email="tech@example.com", password="test-pass-123",
+            role=User.Role.TECHNICIAN,
+        )
+        self.standard_user = User.objects.create_user(
+            username="user", email="user@example.com", password="test-pass-123"
+        )
+        site = Site.objects.create(site_code="HQ", name="Head Office", city="Portsmouth")
+        self.alex = Custodian.objects.create(
+            staff_code="E1", full_name="Alex Smith", work_email="alex@example.com", site=site
+        )
+        self.leaver = Custodian.objects.create(
+            staff_code="E2", full_name="Lee Jones", work_email="lee@example.com", site=site,
+            employment_status=Custodian.EmploymentStatus.LEAVER,
+        )
+        self.asset = Asset.objects.create(
+            asset_tag="A1", serial_number="S1", category="LAPTOP", current_site=site
+        )
+        self.url = reverse("web:asset-handover", args=[self.asset.pk])
+
+    def test_technician_can_allocate_from_stock(self):
+        self.client.force_login(self.technician)
+        self.client.post(self.url, {"to_custodian": self.alex.pk})
+        self.asset.refresh_from_db()
+        self.assertEqual(self.asset.current_custodian, self.alex)
+        self.assertEqual(self.asset.lifecycle_status, Asset.LifecycleStatus.DEPLOYED)
+        self.assertEqual(self.asset.lifecycle_events.get().performed_by, self.technician)
+
+    def test_standard_user_is_refused(self):
+        self.client.force_login(self.standard_user)
+        response = self.client.post(self.url, {"to_custodian": self.alex.pk})
+        self.assertEqual(response.status_code, 403)
+        self.asset.refresh_from_db()
+        self.assertIsNone(self.asset.current_custodian)
+
+    def test_leaver_cannot_receive_a_device(self):
+        self.client.force_login(self.technician)
+        response = self.client.post(self.url, {"to_custodian": self.leaver.pk})
+        self.assertContains(response, "Select a valid choice")
+        self.asset.refresh_from_db()
+        self.assertIsNone(self.asset.current_custodian)
