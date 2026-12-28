@@ -3,17 +3,26 @@ from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.functional import cached_property
 from django.views.generic import DetailView, FormView, ListView, TemplateView
+from django.http import Http404
+
 from rest_framework.exceptions import ValidationError
 
 from inventory.models import Asset, LifecycleEvent
-from inventory.services.lifecycle import transition_asset
+from inventory.services.lifecycle import transition_asset, ALLOWED_TRANSITIONS
 
-from .forms import AssetFilterForm, HandoverForm
+from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm
 
 
 HANDOVER_EVENTS = {
     Asset.LifecycleStatus.IN_STOCK: LifecycleEvent.EventType.ALLOCATE,
     Asset.LifecycleStatus.DEPLOYED: LifecycleEvent.EventType.TRANSFER,
+}
+
+ASSET_ACTIONS = {
+    "check-in": LifecycleEvent.EventType.CHECK_IN,
+    "send-to-repair": LifecycleEvent.EventType.REPAIR_OUT,
+    "return-from-repair": LifecycleEvent.EventType.REPAIR_RETURN,
+    "decommission": LifecycleEvent.EventType.DECOMMISSION,
 }
 
 
@@ -71,39 +80,73 @@ class AssetDetailView(LoginRequiredMixin, DetailView):
             self.request.user.can_manage_assets
             and self.object.lifecycle_status in HANDOVER_EVENTS
         )
+
+        if self.request.user.can_manage_assets:
+            context["actions"] = [
+                (action, event_type.label)
+                for action, event_type in ASSET_ACTIONS.items()
+                if (self.object.lifecycle_status, event_type) in ALLOWED_TRANSITIONS
+            ]
+
         return context
 
-class AssetHandoverView(LoginRequiredMixin, UserPassesTestMixin, FormView):
-    template_name = "web/asset_handover.html"
-    form_class = HandoverForm
+class AssetTransitionView(LoginRequiredMixin, UserPassesTestMixin, FormView):
+    """Shared behaviour for every page that records a lifecycle event."""
 
     def test_func(self):
         return self.request.user.can_manage_assets
 
+    def get_event_type(self):
+        raise NotImplementedError
+
     @cached_property
     def asset(self):
-        return get_object_or_404(
-            Asset, pk=self.kwargs["pk"], lifecycle_status__in=HANDOVER_EVENTS
-        )
+        return get_object_or_404(Asset, pk=self.kwargs["pk"])
+
+    @cached_property
+    def event_type(self):
+        event_type = self.get_event_type()
+        if (self.asset.lifecycle_status, event_type) not in ALLOWED_TRANSITIONS:
+            raise Http404
+        return event_type
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context["asset"] = self.asset
+        context["event_type"] = self.event_type
         return context
 
     def form_valid(self, form):
         try:
             transition_asset(
                 asset_id=self.asset.pk,
-                event_type=HANDOVER_EVENTS[self.asset.lifecycle_status],
+                event_type=self.event_type,
                 actor_user=self.request.user,
-                to_custodian=form.cleaned_data["to_custodian"],
-                to_site=form.cleaned_data["to_site"],
-                notes=form.cleaned_data["notes"],
                 ip_address=self.request.META.get("REMOTE_ADDR"),
+                **form.cleaned_data,
             )
         except ValidationError as error:
             for field, message in error.detail.items():
                 form.add_error(field if field in form.fields else None, message)
             return self.form_invalid(form)
         return redirect("web:asset-detail", pk=self.asset.pk)
+
+
+class AssetHandoverView(AssetTransitionView):
+    template_name = "web/asset_handover.html"
+    form_class = HandoverForm
+
+    def get_event_type(self):
+        return HANDOVER_EVENTS.get(self.asset.lifecycle_status)
+
+
+class AssetActionView(AssetTransitionView):
+    template_name = "web/asset_action.html"
+
+    def get_event_type(self):
+        return ASSET_ACTIONS.get(self.kwargs["action"])
+
+    def get_form_class(self):
+        if self.event_type == LifecycleEvent.EventType.DECOMMISSION:
+            return DecommissionForm
+        return AssetActionForm

@@ -33,3 +33,16 @@ class HandoverForm(forms.Form):
         required=False,
     )
     notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)
+
+class AssetActionForm(forms.Form):
+    to_site=  forms.ModelChoiceField(
+        label="New site",
+        queryset=Site.objects.filter(is_active=True),
+        empty_label="Keep current site",
+        required=False,
+    )
+    notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)
+
+class DecommissionForm(forms.Form):
+    disposal_reference = forms.CharField(label="Disposal reference", max_length=100)
+    notes = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}), required=False)
