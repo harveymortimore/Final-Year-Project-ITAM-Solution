@@ -1,7 +1,7 @@
 from django.contrib.auth.views import LoginView, LogoutView
 from django.urls import path
 
-from .views import HomeView, AssetListView, AssetDetailView
+from .views import HomeView, AssetListView, AssetDetailView, AssetHandoverView
 
 app_name = "web"
 
@@ -9,6 +9,7 @@ urlpatterns = [
     path("", HomeView.as_view(), name="home"),
     path("assets/", AssetListView.as_view(), name="asset-list"),
     path("assets/<int:pk>/", AssetDetailView.as_view(), name="asset-detail"),
+    path("assets/<int:pk>/handover/", AssetHandoverView.as_view(), name="asset-handover"),
     
     path(
         "login/",

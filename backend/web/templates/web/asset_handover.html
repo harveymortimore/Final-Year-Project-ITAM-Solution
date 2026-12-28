@@ -1,0 +1,15 @@
+{% extends "web/base.html" %}
+
+{% block title %}Hand over {{ asset.asset_tag }}{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'web:asset-detail' asset.pk %}">Back to {{ asset.asset_tag }}</a></p>
+<h1>Hand over {{ asset.asset_tag }}</h1>
+<p>Currently assigned to: {{ asset.current_custodian.full_name|default:"Unassigned" }}, {{ asset.current_site.name }}</p>
+
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Confirm handover</button>
+</form>
+{% endblock %}

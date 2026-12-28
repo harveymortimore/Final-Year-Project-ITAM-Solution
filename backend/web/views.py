@@ -1,9 +1,20 @@
-from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Q
-from django.views.generic import ListView, TemplateView, DetailView
-from .forms import AssetFilterForm
+from django.shortcuts import get_object_or_404, redirect
+from django.utils.functional import cached_property
+from django.views.generic import DetailView, FormView, ListView, TemplateView
+from rest_framework.exceptions import ValidationError
 
-from inventory.models import Asset
+from inventory.models import Asset, LifecycleEvent
+from inventory.services.lifecycle import transition_asset
+
+from .forms import AssetFilterForm, HandoverForm
+
+
+HANDOVER_EVENTS = {
+    Asset.LifecycleStatus.IN_STOCK: LifecycleEvent.EventType.ALLOCATE,
+    Asset.LifecycleStatus.DEPLOYED: LifecycleEvent.EventType.TRANSFER,
+}
 
 
 class HomeView(LoginRequiredMixin, TemplateView):
@@ -56,4 +67,43 @@ class AssetDetailView(LoginRequiredMixin, DetailView):
         context["events"] = self.object.lifecycle_events.select_related(
             "from_custodian", "to_custodian", "to_site", "performed_by"
         )
+        context["can_hand_over"] = (
+            self.request.user.can_manage_assets
+            and self.object.lifecycle_status in HANDOVER_EVENTS
+        )
         return context
+
+class AssetHandoverView(LoginRequiredMixin, UserPassesTestMixin, FormView):
+    template_name = "web/asset_handover.html"
+    form_class = HandoverForm
+
+    def test_func(self):
+        return self.request.user.can_manage_assets
+
+    @cached_property
+    def asset(self):
+        return get_object_or_404(
+            Asset, pk=self.kwargs["pk"], lifecycle_status__in=HANDOVER_EVENTS
+        )
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["asset"] = self.asset
+        return context
+
+    def form_valid(self, form):
+        try:
+            transition_asset(
+                asset_id=self.asset.pk,
+                event_type=HANDOVER_EVENTS[self.asset.lifecycle_status],
+                actor_user=self.request.user,
+                to_custodian=form.cleaned_data["to_custodian"],
+                to_site=form.cleaned_data["to_site"],
+                notes=form.cleaned_data["notes"],
+                ip_address=self.request.META.get("REMOTE_ADDR"),
+            )
+        except ValidationError as error:
+            for field, message in error.detail.items():
+                form.add_error(field if field in form.fields else None, message)
+            return self.form_invalid(form)
+        return redirect("web:asset-detail", pk=self.asset.pk)
