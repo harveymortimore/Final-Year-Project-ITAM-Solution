@@ -8,6 +8,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
 from audit.models import AuditLog
+from audit.mixins import AuditUpdateMixin
 from .serializers import (
     AssetDetailSerializer,
     AssetSerializer,
@@ -28,7 +29,9 @@ def get_site(params):
     except (ValueError, Site.DoesNotExist):
         raise ValidationError({"site": "Enter a valid site ID."})
     
-class SiteViewSet(viewsets.ModelViewSet):
+class SiteViewSet(AuditUpdateMixin, viewsets.ModelViewSet):
+    audit_entity = "SITE"
+
     queryset = Site.objects.all()
     serializer_class = SiteSerializer
     permission_classes = [IsAdminOrReadOnly]
@@ -41,7 +44,9 @@ class SiteViewSet(viewsets.ModelViewSet):
         ]
     )
 )
-class CustodianViewSet(viewsets.ModelViewSet):
+class CustodianViewSet(AuditUpdateMixin, viewsets.ModelViewSet):
+    audit_entity = "CUSTODIAN"
+
     queryset = Custodian.objects.select_related("site").all()
     serializer_class = CustodianSerializer
     permission_classes = [IsAdminOrTechnicianOrReadOnly]
@@ -68,7 +73,9 @@ class CustodianViewSet(viewsets.ModelViewSet):
         ]
     )
 )
-class AssetViewSet(viewsets.ModelViewSet):
+class AssetViewSet(AuditUpdateMixin, viewsets.ModelViewSet):
+    audit_entity = "ASSET"
+    
     queryset = Asset.objects.select_related("current_site", "current_custodian").all()
     permission_classes = [IsAdminOrTechnicianOrReadOnly]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
