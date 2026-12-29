@@ -52,3 +52,26 @@ class ReinstateApiTests(APITestCase):
         self.assertEqual(response.status_code, 403)
         asset.refresh_from_db()
         self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.DECOMMISSIONED)
+
+class AssetRegisterApiTests(APITestCase):
+    def test_new_asset_starts_in_stock_with_history(self):
+        User = get_user_model()
+        technician = User.objects.create_user(
+            username="tech", email="tech@example.com", password="test-pass-123",
+            role=User.Role.TECHNICIAN,
+        )
+        site = Site.objects.create(site_code="HQ", name="Head Office", city="Portsmouth")
+        self.client.force_authenticate(technician)
+        response = self.client.post(
+            "/api/v1/assets/",
+            {
+                "asset_tag": "A1",
+                "serial_number": "S1",
+                "category": "LAPTOP",
+                "current_site": site.pk,
+            },
+        )
+        self.assertEqual(response.status_code, 201)
+        asset = Asset.objects.get()
+        self.assertEqual(asset.lifecycle_status, Asset.LifecycleStatus.IN_STOCK)
+        self.assertEqual(asset.lifecycle_events.get().performed_by, technician)

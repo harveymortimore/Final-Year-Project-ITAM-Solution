@@ -1,0 +1,15 @@
+{% extends "web/base.html" %}
+
+{% block title %}Add asset{% endblock %}
+
+{% block content %}
+<p><a href="{% url 'web:asset-list' %}">Back to assets</a></p>
+<h1>Add asset</h1>
+<p>New assets start in stock. You can hand the device over once it's added.</p>
+
+<form method="post">
+  {% csrf_token %}
+  {{ form.as_p }}
+  <button type="submit">Add asset</button>
+</form>
+{% endblock %}

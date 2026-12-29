@@ -51,3 +51,23 @@ class ReasonForm(forms.Form):
     notes = forms.CharField(
         label="What happened?", widget=forms.Textarea(attrs={"rows": 3})
     )
+
+class AssetCreateForm(forms.ModelForm):
+    class Meta:
+        model = Asset
+        fields = [
+            "asset_tag",
+            "serial_number",
+            "category",
+            "manufacturer",
+            "model",
+            "hostname",
+            "current_site",
+            "notes",
+        ]
+        labels = {"current_site": "Site"}
+        widgets = {"notes": forms.Textarea(attrs={"rows": 3})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["current_site"].queryset = Site.objects.filter(is_active=True)

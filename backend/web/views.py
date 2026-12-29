@@ -2,15 +2,15 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.functional import cached_property
-from django.views.generic import DetailView, FormView, ListView, TemplateView
+from django.views.generic import DetailView, FormView, ListView, TemplateView, CreateView
 from django.http import Http404
 
 from rest_framework.exceptions import ValidationError
 
 from inventory.models import Asset, LifecycleEvent
-from inventory.services.lifecycle import transition_asset, NOTES_REQUIRED_EVENTS, can_record_event
+from inventory.services.lifecycle import transition_asset, NOTES_REQUIRED_EVENTS, can_record_event, register_asset
 
-from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm, ReasonForm
+from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm, ReasonForm, AssetCreateForm
 
 
 HANDOVER_EVENTS = {
@@ -68,6 +68,21 @@ class AssetListView(LoginRequiredMixin, ListView):
         context = super().get_context_data(**kwargs)
         context["filter_form"] = self.filter_form
         return context
+
+class AssetCreateView(LoginRequiredMixin, UserPassesTestMixin, CreateView):
+    template_name = "web/asset_create.html"
+    form_class = AssetCreateForm
+
+    def test_func(self):
+        return self.request.user.can_manage_assets
+
+    def form_valid(self, form):
+        asset = register_asset(
+            actor_user=self.request.user,
+            ip_address=self.request.META.get("REMOTE_ADDR"),
+            **form.cleaned_data,
+        )
+        return redirect("web:asset-detail", pk=asset.pk)
 
 class AssetDetailView(LoginRequiredMixin, DetailView):
     template_name = "web/asset_detail.html"

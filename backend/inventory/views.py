@@ -1,13 +1,10 @@
 from datetime import date, timedelta
-from django.contrib.admin import site
-from django.db import transaction
 from django.db.models import Q
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.exceptions import ValidationError
-from audit.models import AuditLog
 from audit.mixins import AuditUpdateMixin
 from .serializers import (
     AssetDetailSerializer,
@@ -16,9 +13,10 @@ from .serializers import (
     CustodianSerializer,
     SiteSerializer,
 )
-from .services.lifecycle import transition_asset
+from .services.lifecycle import transition_asset, register_asset
 from accounts.permissions import IsAdminOrReadOnly, IsAdminOrTechnicianOrReadOnly
-from .models import Asset, Custodian, LifecycleEvent, Site
+from .models import Asset, Custodian, Site
+
 
 def get_site(params):
     site_id = params.get("site")
@@ -108,25 +106,11 @@ class AssetViewSet(AuditUpdateMixin, viewsets.ModelViewSet):
             )
         return qs
 
-    @transaction.atomic
     def perform_create(self, serializer):
-        asset = serializer.save(lifecycle_status=Asset.LifecycleStatus.IN_STOCK)
-        LifecycleEvent.objects.create(
-            asset=asset,
-            event_type=LifecycleEvent.EventType.REGISTER,
-            from_status="",
-            to_status=Asset.LifecycleStatus.IN_STOCK,
-            to_site=asset.current_site,
-            performed_by=self.request.user,
-            notes="Registered via web portal",
-        )
-        AuditLog.objects.create(
+        serializer.instance = register_asset(
             actor_user=self.request.user,
-            action="ASSET_REGISTER",
-            entity_type="ASSET",
-            entity_id=str(asset.pk),
-            metadata={"asset_tag": asset.asset_tag, "serial_number": asset.serial_number},
             ip_address=self.request.META.get("REMOTE_ADDR"),
+            **serializer.validated_data,
         )
 
     @extend_schema(request=AssetTransitionSerializer, responses={200: AssetDetailSerializer})
