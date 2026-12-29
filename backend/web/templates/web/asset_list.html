@@ -5,6 +5,10 @@
 {% block content %}
 <h1>Assets</h1>
 
+{% if user.can_manage_assets %}
+<p><a href="{% url 'web:asset-create' %}">Add asset</a></p>
+{% endif %}
+
 <form method="get">
   {{ filter_form.as_p }}
   <button type="submit">Apply</button>

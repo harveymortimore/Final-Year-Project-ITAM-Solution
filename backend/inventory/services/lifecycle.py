@@ -34,6 +34,29 @@ def can_record_event(asset, event_type, user):
     return (asset.lifecycle_status, event_type) in ALLOWED_TRANSITIONS
 
 @transaction.atomic
+def register_asset(*, actor_user, ip_address=None, **details):
+    asset = Asset.objects.create(**details)
+
+    LifecycleEvent.objects.create(
+        asset=asset,
+        event_type=LifecycleEvent.EventType.REGISTER,
+        to_status=asset.lifecycle_status,
+        to_site=asset.current_site,
+        performed_by=actor_user,
+    )
+    
+    AuditLog.objects.create(
+        actor_user = actor_user,
+        action = "ASSET_REGISTER",
+        entity_type = "ASSET",
+        entity_id = str(asset.pk),
+        metadata = {"asset_tag": asset.asset_tag, "serial_number": asset.serial_number},
+        ip_address = ip_address,
+    )
+
+    return asset
+
+@transaction.atomic
 def transition_asset(
     *,
     asset_id: int,
