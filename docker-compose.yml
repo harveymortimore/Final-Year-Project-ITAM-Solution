@@ -1,7 +1,7 @@
 services:
   db:
     image: postgres:16-alpine
-    container_name: ITAM1P
+    container_name: ITAM1D
     restart: unless-stopped
     env_file:
       - .env
