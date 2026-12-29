@@ -13,3 +13,6 @@ agent/config.json
 .vscode/
 .DS_Store
 Thumbs.db
+
+.env.staging
+staticfiles/
