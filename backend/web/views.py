@@ -1,4 +1,5 @@
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
+from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.utils.functional import cached_property
@@ -7,10 +8,10 @@ from django.http import Http404
 
 from rest_framework.exceptions import ValidationError
 
-from inventory.models import Asset, LifecycleEvent
+from inventory.models import Asset, LifecycleEvent, Custodian
 from inventory.services.lifecycle import transition_asset, NOTES_REQUIRED_EVENTS, can_record_event, register_asset
 
-from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm, ReasonForm, AssetCreateForm
+from .forms import AssetFilterForm, HandoverForm, AssetActionForm, DecommissionForm, ReasonForm, AssetCreateForm, RepairReturnForm
 
 
 HANDOVER_EVENTS = {
@@ -93,7 +94,7 @@ class AssetDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         context["events"] = self.object.lifecycle_events.select_related(
             "from_custodian", "to_custodian", "to_site", "performed_by"
-        )
+        ).order_by("-created_at", "-pk")
         context["can_hand_over"] = (
             self.request.user.can_manage_assets
             and self.object.lifecycle_status in HANDOVER_EVENTS
@@ -134,15 +135,18 @@ class AssetTransitionView(LoginRequiredMixin, UserPassesTestMixin, FormView):
         context["event_type"] = self.event_type
         return context
 
+    def record_event(self, event_type, **data):
+        transition_asset(
+            asset_id=self.asset.pk,
+            event_type=event_type,
+            actor_user=self.request.user,
+            ip_address=self.request.META.get("REMOTE_ADDR"),
+            **data,
+        )
+
     def form_valid(self, form):
         try:
-            transition_asset(
-                asset_id=self.asset.pk,
-                event_type=self.event_type,
-                actor_user=self.request.user,
-                ip_address=self.request.META.get("REMOTE_ADDR"),
-                **form.cleaned_data,
-            )
+            self.record_event(self.event_type, **form.cleaned_data)
         except ValidationError as error:
             for field, message in error.detail.items():
                 form.add_error(field if field in form.fields else None, message)
@@ -156,6 +160,37 @@ class AssetHandoverView(AssetTransitionView):
 
     def get_event_type(self):
         return HANDOVER_EVENTS.get(self.asset.lifecycle_status)
+
+
+class RepairReturnView(AssetTransitionView):
+    template_name = "web/asset_action.html"
+    form_class = RepairReturnForm
+
+    def get_event_type(self):
+        return LifecycleEvent.EventType.REPAIR_RETURN
+
+    @cached_property
+    def previous_custodian(self):
+        sent_out = self.asset.lifecycle_events.filter(
+            event_type=LifecycleEvent.EventType.REPAIR_OUT
+        ).first()
+        custodian = sent_out.from_custodian if sent_out else None
+        if custodian and custodian.employment_status == Custodian.EmploymentStatus.ACTIVE:
+            return custodian
+        return None
+
+    def get_form_kwargs(self):
+        return {**super().get_form_kwargs(), "previous_custodian": self.previous_custodian}
+
+    @transaction.atomic
+    def record_event(self, event_type, return_to="stock", **data):
+        super().record_event(event_type, **data)
+        if return_to == "custodian":
+            super().record_event(
+                LifecycleEvent.EventType.ALLOCATE,
+                to_custodian=self.previous_custodian,
+                notes="Given back after repair",
+            )
 
 
 class AssetActionView(AssetTransitionView):
