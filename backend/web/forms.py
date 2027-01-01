@@ -71,3 +71,17 @@ class AssetCreateForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["current_site"].queryset = Site.objects.filter(is_active=True)
+
+class RepairReturnForm(AssetActionForm):
+    return_to = forms.ChoiceField(label="Where is it going?", widget=forms.RadioSelect)
+    field_order = ["return_to", "to_site", "notes"]
+
+    def __init__(self, *args, previous_custodian=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if previous_custodian:
+            self.fields["return_to"].choices = [
+                ("custodian", f"Back to {previous_custodian.full_name}"),
+                ("stock", "Return to stock"),
+            ]
+        else:
+            del self.fields["return_to"]
